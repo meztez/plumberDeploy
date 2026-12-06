@@ -16,6 +16,10 @@ was provisioned using \code{\link[=do_provision]{do_provision()}}. See \code{\li
 The DigitalOcean droplet, but called for side effects
 }
 \description{
+\strong{Deprecated:} The \code{plumberDeploy} package is deprecated and no longer
+actively maintained. See \link{plumberDeploy-package} for modern alternatives.
+}
+\details{
 Removes the forwarding rule from the root path on the server. The server will
 no longer forward requests for \code{/} to an application.
 }

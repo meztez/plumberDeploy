@@ -4,6 +4,13 @@
 
 #' Provision a DigitalOcean plumber server
 #'
+#' **Deprecated:** The `plumberDeploy` package is deprecated and no longer
+#' actively maintained. For deploying `plumber2` (`_server.yml`) APIs to
+#' DigitalOcean, use the `buoyant` package
+#' (<https://github.com/posit-dev/buoyant>). For modern multi-cloud
+#' deployments, containerize your API with Docker and deploy to a managed
+#' container platform or Posit Connect.
+#'
 #' Create (if required), install the necessary prerequisites, and
 #' deploy a sample plumber application on a DigitalOcean virtual machine.
 #' You may sign up for a Digital Ocean account
@@ -18,7 +25,7 @@
 #' to the server on port 8000.
 #' @param ... Arguments passed into the [analogsea::droplet_create()] function.
 #'
-#' @details Provisions a Ubuntu 20.04-x64 droplet with the following customizations:
+#' @details Provisions a Ubuntu 24.04-x64 droplet with the following customizations:
 #'  - A recent version of R installed
 #'  - plumber installed globally in the system library
 #'  - An example plumber API deployed at `/var/plumber`
@@ -26,15 +33,12 @@
 #'    API is started on machine boot and respawned if the R process ever crashes. On the
 #'    server you can use commands like `systemctl restart plumber` to manage your API, or
 #'    `journalctl -u plumber` to see the logs associated with your plumber process.
-#'  - The `nginx`` web server installed to route web traffic from port 80 (HTTP) to your plumber
+#'  - The `nginx` web server installed to route web traffic from port 80 (HTTP) to your plumber
 #'    process.
 #'  - `ufw` installed as a firewall to restrict access on the server. By default it only
 #'    allows incoming traffic on port 22 (SSH) and port 80 (HTTP).
 #'  - A 4GB swap file is created to ensure that machines with little RAM (the default) are
 #'    able to get through the necessary R package compilations.
-#' @note Please see \url{https://github.com/sckott/analogsea/issues/205} in case
-#' of an error by default `do_provision` and an error of
-#' `"Error: Size is not available in this region."`.
 #' @return The DigitalOcean droplet
 #' @export
 #' @examples \dontrun{
@@ -55,6 +59,11 @@
 #'   }
 #' }
 do_provision <- function(droplet, unstable=FALSE, example=TRUE, ...){
+  warn_deprecated("plumberDeploy::do_provision()")
+
+  createArgs <- list(...)
+  keyfile <- createArgs$keyfile
+  createArgs$keyfile <- NULL
 
   if (missing(droplet) || is.null(droplet)){
 
@@ -62,10 +71,10 @@ do_provision <- function(droplet, unstable=FALSE, example=TRUE, ...){
     message("THIS ACTION COSTS YOU MONEY!")
     message("Provisioning a new server for which you will get a bill from DigitalOcean.")
 
-    createArgs <- list(...)
     createArgs$tags <- c(createArgs$tags, "plumber")
-    createArgs$image <- "ubuntu-24-04-x64"
-    keyfile <- createArgs$keyfile
+    if (is.null(createArgs$image)) {
+      createArgs$image <- "ubuntu-24-04-x64"
+    }
 
     # Check if local has ssh keys configured or keyfile provided
     if (!length(ssh::ssh_key_info()) && is.null(keyfile)) {
@@ -86,14 +95,22 @@ do_provision <- function(droplet, unstable=FALSE, example=TRUE, ...){
 
   # Provision
   lines <- with_retries(droplet_capture(droplet, 'swapon | grep "/swapfile" | wc -l', keyfile = keyfile))
-  if (lines != "1"){
-    analogsea::ubuntu_add_swap(droplet)
+  if (!identical(lines, "1")){
+    analogsea::ubuntu_add_swap(droplet, keyfile = keyfile)
   }
 
-  do_install_plumber(droplet, unstable)
+  do_install_plumber(droplet, unstable, keyfile = keyfile)
 
   if (example){
-    do_deploy_api(droplet, "hello", system.file("plumber", "10-welcome", package = "plumber"), port=8000, forward=TRUE, keyfile = keyfile)
+    example_dir <- system.file("plumber", "10-welcome", package = "plumber")
+    if (!nzchar(example_dir)) {
+      stop(
+        "The `plumber` package is required when `example = TRUE`. ",
+        "Install it with `install.packages('plumber')` or set `example = FALSE`.",
+        call. = FALSE
+      )
+    }
+    do_deploy_api(droplet, "hello", example_dir, port=8000, forward=TRUE, keyfile = keyfile)
   }
 
   invisible(droplet)
@@ -102,6 +119,7 @@ do_provision <- function(droplet, unstable=FALSE, example=TRUE, ...){
 #' @export
 #' @rdname do_provision
 do_install_plumber = function(droplet, unstable, ...) {
+  warn_deprecated("plumberDeploy::do_install_plumber()")
   analogsea::droplet_ssh(
     droplet,
     "sudo echo 'DEBIAN_FRONTEND=noninteractive' >> /etc/environment",
@@ -166,7 +184,8 @@ install_api <- function(droplet, ...){
   analogsea::droplet_ssh(droplet, "mkdir -p /var/plumber", ...)
   example_plumber_file <- system.file("plumber", "10-welcome", "plumber.R", package="plumber")
   if (nchar(example_plumber_file) < 1) {
-    stop("Could not find example 10-welcome plumber file", call. = FALSE)
+    warning("Could not find example 10-welcome plumber file (install `plumber` to deploy example API).", call. = FALSE)
+    return(invisible(NULL))
   }
   analogsea::droplet_upload(
     droplet,
@@ -193,6 +212,9 @@ install_nginx <- function(droplet, ...){
 }
 
 #' Add HTTPS to a plumber Droplet
+#'
+#' **Deprecated:** The `plumberDeploy` package is deprecated and no longer
+#' actively maintained. See [plumberDeploy-package] for modern alternatives.
 #'
 #' Adds TLS/SSL (HTTPS) to a droplet created using [do_provision()].
 #'
@@ -231,44 +253,7 @@ install_nginx <- function(droplet, ...){
 do_configure_https <- function(droplet, domain, email,
                                termsOfService=FALSE, force=FALSE,
                                ...){
-
-  # This could be done locally, but I don't have a good way of testing cross-platform currently.
-  # I can't figure out how to capture the output of the system() call inside
-  # of droplet_ssh, so just write to and download a file :\
-  if (!force){
-    nslookup <- tempfile()
-
-    nsout <- droplet_capture(droplet, paste0("nslookup ", domain), ...)
-
-    ips <- nsout[grepl("^Address: ", nsout)]
-    ip <- gsub("^Address: (.*)$", "\\1", ips)
-
-    # It turns out that the floating IP is not data that we have about the droplet
-    # Also, if the floating IP was assigned after we created the droplet object that was
-    # passed in, then we might not have that information available anyways.
-    # It turns out that we can use the 'Droplet Metadata' system to query for this info
-    # from the droplet to get a real-time response.
-    metadata <- droplet_capture(droplet, "curl http://169.254.169.254/metadata/v1.json", ...)
-
-    parsed <- jsonlite::parse_json(metadata, simplifyVector = TRUE)
-    floating <- unlist(lapply(parsed$floating_ip, function(ipv){ ipv$ip_address }))
-    ephemeral <- unlist(parsed$interfaces$public)["ipv4.ip_address"]
-
-    if (ip %in% ephemeral) {
-      warning("You should consider using a Floating IP address on your droplet for DNS. Currently ",
-              "you're using the ephemeral IP address of your droplet for DNS which is dangerous; ",
-              "as soon as you terminate your droplet your DNS records will be pointing to an IP ",
-              "address you no longer control. A floating IP will give you the opportunity to ",
-              "create a new droplet and reassign the floating IP used with DNS later.")
-    } else if (! ip %in% floating) {
-      print(list(ip=ip, floatingIPs = unname(floating), ephemeralIPs = unname(ephemeral)))
-      stop(
-        "It doesn't appear that the domain name '", domain, "' is pointed to an IP address associated with this droplet. ",
-        "This could be due to a DNS misconfiguration or because the changes just haven't propagated through the Internet yet. ",
-        "If you believe this is an error, you can override this check by setting force=TRUE.")
-    }
-    message("Confirmed that '", domain, "' references one of the available IP addresses.")
-  }
+  warn_deprecated("plumberDeploy::do_configure_https()")
 
   if(missing(domain)){
     stop("You must provide a valid domain name which points to this server in order to get an SSL certificate.")
@@ -286,6 +271,42 @@ do_configure_https <- function(droplet, domain, email,
   # Trim off any trailing slash if one exists.
   domain <- sub("/$", "", domain)
 
+  # This could be done locally, but I don't have a good way of testing cross-platform currently.
+  # I can't figure out how to capture the output of the system() call inside
+  # of droplet_ssh, so just write to and download a file :\
+  if (!force){
+    nsout <- droplet_capture(droplet, paste0("nslookup ", shQuote(domain)), ...)
+
+    ips <- nsout[grepl("^Address: ", nsout)]
+    ip <- gsub("^Address: (.*)$", "\\1", ips)
+
+    # It turns out that the floating IP is not data that we have about the droplet
+    # Also, if the floating IP was assigned after we created the droplet object that was
+    # passed in, then we might not have that information available anyways.
+    # It turns out that we can use the 'Droplet Metadata' system to query for this info
+    # from the droplet to get a real-time response.
+    metadata <- droplet_capture(droplet, "curl http://169.254.169.254/metadata/v1.json", ...)
+
+    parsed <- jsonlite::parse_json(metadata, simplifyVector = TRUE)
+    floating <- unlist(lapply(parsed$floating_ip, function(ipv){ ipv$ip_address }))
+    ephemeral <- unlist(parsed$interfaces$public)["ipv4.ip_address"]
+
+    if (any(ip %in% ephemeral)) {
+      warning("You should consider using a Floating IP address on your droplet for DNS. Currently ",
+              "you're using the ephemeral IP address of your droplet for DNS which is dangerous; ",
+              "as soon as you terminate your droplet your DNS records will be pointing to an IP ",
+              "address you no longer control. A floating IP will give you the opportunity to ",
+              "create a new droplet and reassign the floating IP used with DNS later.")
+    } else if (!any(ip %in% floating)) {
+      print(list(ip=ip, floatingIPs = unname(floating), ephemeralIPs = unname(ephemeral)))
+      stop(
+        "It doesn't appear that the domain name '", domain, "' is pointed to an IP address associated with this droplet. ",
+        "This could be due to a DNS misconfiguration or because the changes just haven't propagated through the Internet yet. ",
+        "If you believe this is an error, you can override this check by setting force=TRUE.")
+    }
+    message("Confirmed that '", domain, "' references one of the available IP addresses.")
+  }
+
   # Prepare the nginx conf file.
   conf <- readLines(system.file("server", "nginx-ssl.conf", package="plumberDeploy"))
   conf <- gsub("\\$DOMAIN\\$", domain, conf)
@@ -293,10 +314,10 @@ do_configure_https <- function(droplet, domain, email,
   conffile <- tempfile()
   writeLines(conf, conffile)
 
-  analogsea::droplet_ssh(droplet, "snap install core")
-  analogsea::droplet_ssh(droplet, "snap refresh core")
-  analogsea::droplet_ssh(droplet, "snap install --classic certbot")
-  analogsea::droplet_ssh(droplet, "ln -s /snap/bin/certbot /usr/bin/certbot")
+  analogsea::droplet_ssh(droplet, "snap install core", ...)
+  analogsea::droplet_ssh(droplet, "snap refresh core", ...)
+  analogsea::droplet_ssh(droplet, "snap install --classic certbot", ...)
+  analogsea::droplet_ssh(droplet, "ln -sf /snap/bin/certbot /usr/bin/certbot", ...)
   analogsea::droplet_ssh(droplet, "ufw allow https", ...)
   analogsea::droplet_ssh(
     droplet,
@@ -317,6 +338,9 @@ do_configure_https <- function(droplet, domain, email,
 }
 
 #' Deploy or Update an API
+#'
+#' **Deprecated:** The `plumberDeploy` package is deprecated and no longer
+#' actively maintained. See [plumberDeploy-package] for modern alternatives.
 #'
 #' Deploys an API from your local machine to make it available on the remote
 #' plumber server.
@@ -349,6 +373,7 @@ do_configure_https <- function(droplet, domain, email,
 #' @export
 do_deploy_api <- function(droplet, path, localPath, port, forward=FALSE,
                           docs=FALSE, preflight, overwrite = FALSE, ...){
+  warn_deprecated("plumberDeploy::do_deploy_api()")
   args = list(...)
   if ("swagger" %in% names(args)) {
     lifecycle::deprecate_stop("0.1.3",
@@ -402,7 +427,7 @@ do_deploy_api <- function(droplet, path, localPath, port, forward=FALSE,
     }, type = "output")
   check_path = check_path[ check_path %in% c("TRUE", "FALSE")]
   check_path = as.logical(check_path)
-  if (check_path) {
+  if (isTRUE(any(check_path))) {
       stop(paste0(plumber_path, " already exists, either rename, ",
                   "rerun with `overwrite=TRUE`"))
   }
@@ -470,7 +495,7 @@ do_deploy_api <- function(droplet, path, localPath, port, forward=FALSE,
   file.remove(conffile)
 
   if (forward){
-    do_forward(droplet, path)
+    do_forward(droplet, path, ...)
   }
 
   analogsea::droplet_ssh(droplet, "systemctl reload nginx", ...)
@@ -487,6 +512,9 @@ do_deploy_api <- function(droplet, path, localPath, port, forward=FALSE,
 
 #' Forward Root Requests to an API
 #'
+#' **Deprecated:** The `plumberDeploy` package is deprecated and no longer
+#' actively maintained. See [plumberDeploy-package] for modern alternatives.
+#'
 #' @param droplet The droplet on which to act. It's expected that this droplet
 #'   was provisioned using [do_provision()].
 #' @param path The path to which root requests should be forwarded
@@ -494,6 +522,7 @@ do_deploy_api <- function(droplet, path, localPath, port, forward=FALSE,
 #' @return The DigitalOcean droplet
 #' @export
 do_forward <- function(droplet, path, ...){
+  warn_deprecated("plumberDeploy::do_forward()")
   # Trim off any leading slashes
   path <- sub("^/+", "", path)
   # Trim off any trailing slashes if any exist.
@@ -519,6 +548,9 @@ do_forward <- function(droplet, path, ...){
 
 #' Remove an API from the server
 #'
+#' **Deprecated:** The `plumberDeploy` package is deprecated and no longer
+#' actively maintained. See [plumberDeploy-package] for modern alternatives.
+#'
 #' Removes all services and routing rules associated with a particular service.
 #' Optionally purges the associated API directory from disk.
 #' @param droplet The droplet on which to act. It's expected that this droplet
@@ -533,6 +565,7 @@ do_forward <- function(droplet, path, ...){
 #' @return The DigitalOcean droplet, but called for side effects
 #' @export
 do_remove_api <- function(droplet, path, delete=FALSE, ...){
+  warn_deprecated("plumberDeploy::do_remove_api()")
   # Trim off any leading slashes
   path <- sub("^/+", "", path)
   # Trim off any trailing slashes if any exist.
@@ -574,6 +607,9 @@ do_remove_api <- function(droplet, path, delete=FALSE, ...){
 
 #' Remove the forwarding rule
 #'
+#' **Deprecated:** The `plumberDeploy` package is deprecated and no longer
+#' actively maintained. See [plumberDeploy-package] for modern alternatives.
+#'
 #' Removes the forwarding rule from the root path on the server. The server will
 #' no longer forward requests for `/` to an application.
 #' @param droplet The droplet on which to act. It's expected that this droplet
@@ -582,6 +618,7 @@ do_remove_api <- function(droplet, path, delete=FALSE, ...){
 #' @return The DigitalOcean droplet, but called for side effects
 #' @export
 do_remove_forward <- function(droplet, ...){
+  warn_deprecated("plumberDeploy::do_remove_forward()")
   analogsea::droplet_ssh(droplet, "rm /etc/nginx/sites-available/plumber-apis/_forward.conf", ...)
   analogsea::droplet_ssh(droplet, "systemctl reload nginx", ...)
   invisible(droplet)
@@ -598,6 +635,7 @@ do_remove_forward <- function(droplet, ...){
 #' @export
 #' @return The URL to be browsed
 do_ip = function(droplet, path) {
+  warn_deprecated("plumberDeploy::do_ip()")
   ip = droplet_ip(droplet)
   if (!grepl("^(/|:)", path)) {
     path = paste0("/", path)
@@ -606,19 +644,21 @@ do_ip = function(droplet, path) {
   return(ip)
 }
 
-with_retries <- with_retries <- function(expr, retries = 5L) {
+with_retries <- function(expr, retries = 5L) {
+  call <- substitute(expr)
+  env <- parent.frame()
   attempt <- 1L
   while (attempt <= retries) {
     no_error <- TRUE
     res <- tryCatch(
-      eval.parent(substitute(expr)),
+      eval(call, envir = env),
       error = function(e) {
         message(sprintf("Error encountered : %s\n", e |> as.character()))
         no_error <<- FALSE
       }
     )
     if (no_error) break
-    message(paste("Retrying attemps", attempt, "in", 3^attempt, "seconds.\n"))
+    message(paste("Retrying attempt", attempt, "in", 3^attempt, "seconds.\n"))
     Sys.sleep(3^attempt)
     attempt <- attempt + 1L
     if (attempt > retries) {

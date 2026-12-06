@@ -38,9 +38,12 @@ is not yet pointing at the appropriate IP address for this droplet. If
 The DigitalOcean droplet
 }
 \description{
-Adds TLS/SSL (HTTPS) to a droplet created using \code{\link[=do_provision]{do_provision()}}.
+\strong{Deprecated:} The \code{plumberDeploy} package is deprecated and no longer
+actively maintained. See \link{plumberDeploy-package} for modern alternatives.
 }
 \details{
+Adds TLS/SSL (HTTPS) to a droplet created using \code{\link[=do_provision]{do_provision()}}.
+
 In order to get a TLS/SSL certificate, you need to point a domain name to the
 IP address associated with your droplet. If you don't already have a domain
 name, you can register one \href{https://www.name.com/}{here}. Point a (sub)domain

@@ -17,13 +17,17 @@ obtain a reference to a running droplet.}
 (\verb{/var/plumber/whatever}) from the server.}
 
 \item{...}{additional arguments to pass to \code{\link[analogsea:droplet_ssh]{analogsea::droplet_ssh()}} or
-\code{\link[analogsea:droplet_ssh]{analogsea::droplet_upload()}}, such as \code{keyfile}.
+\code{\link[analogsea:droplet_upload]{analogsea::droplet_upload()}}, such as \code{keyfile}.
 Cannot contain \code{remote}, \code{local} as named arguments.}
 }
 \value{
 The DigitalOcean droplet, but called for side effects
 }
 \description{
+\strong{Deprecated:} The \code{plumberDeploy} package is deprecated and no longer
+actively maintained. See \link{plumberDeploy-package} for modern alternatives.
+}
+\details{
 Removes all services and routing rules associated with a particular service.
 Optionally purges the associated API directory from disk.
 }

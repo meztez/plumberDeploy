@@ -33,15 +33,22 @@ The DigitalOcean droplet
 The URL to be browsed
 }
 \description{
+\strong{Deprecated:} The \code{plumberDeploy} package is deprecated and no longer
+actively maintained. For deploying \code{plumber2} (\verb{_server.yml}) APIs to
+DigitalOcean, use the \code{buoyant} package
+(\url{https://github.com/posit-dev/buoyant}). For modern multi-cloud
+deployments, containerize your API with Docker and deploy to a managed
+container platform or Posit Connect.
+}
+\details{
 Create (if required), install the necessary prerequisites, and
 deploy a sample plumber application on a DigitalOcean virtual machine.
 You may sign up for a Digital Ocean account
 \href{https://www.digitalocean.com/?refcode=add0b50f54c4&utm_campaign=Referral_Invite&utm_medium=Referral_Program&utm_source=CopyPaste}{here}.
-You should configure an account ssh key with \code{\link[analogsea:key-crud]{analogsea::key_create()}} prior to using this method.
+You should configure an account ssh key with \code{\link[analogsea:key_create]{analogsea::key_create()}} prior to using this method.
 This command is idempotent, so feel free to run it on a single server multiple times.
-}
-\details{
-Provisions a Ubuntu 20.04-x64 droplet with the following customizations:
+
+Provisions a Ubuntu 24.04-x64 droplet with the following customizations:
 \itemize{
 \item A recent version of R installed
 \item plumber installed globally in the system library
@@ -50,18 +57,13 @@ Provisions a Ubuntu 20.04-x64 droplet with the following customizations:
 API is started on machine boot and respawned if the R process ever crashes. On the
 server you can use commands like \verb{systemctl restart plumber} to manage your API, or
 \verb{journalctl -u plumber} to see the logs associated with your plumber process.
-\item The `nginx`` web server installed to route web traffic from port 80 (HTTP) to your plumber
+\item The \code{nginx} web server installed to route web traffic from port 80 (HTTP) to your plumber
 process.
 \item \code{ufw} installed as a firewall to restrict access on the server. By default it only
 allows incoming traffic on port 22 (SSH) and port 80 (HTTP).
 \item A 4GB swap file is created to ensure that machines with little RAM (the default) are
 able to get through the necessary R package compilations.
 }
-}
-\note{
-Please see \url{https://github.com/sckott/analogsea/issues/205} in case
-of an error by default \code{do_provision} and an error of
-\code{"Error: Size is not available in this region."}.
 }
 \examples{
 \dontrun{

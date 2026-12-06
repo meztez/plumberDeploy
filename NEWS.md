@@ -1,10 +1,12 @@
-# Development Version
+# plumberDeploy 0.2.2
 
-* Change certbot install procedure, since PPA deprecated.
-* Add an apt update step before processing R install.
-* Support `key_file` argument in `do_provision`.
-* Use Ubuntu 24.04 LTS image.
-* Change R install toolchain to use Posit R install instructions.
+* **Deprecated:** `plumberDeploy` is now deprecated and no longer actively maintained. All exported `do_*()` functions emit a `lifecycle` deprecation warning directing users to [`buoyant`](https://github.com/posit-dev/buoyant) (for `plumber2` / `_server.yml` deployments on DigitalOcean), container-based cloud deployments (Docker + Posit Package Manager binaries), or Posit Connect.
+* Fixed `keyfile` scoping bug in `do_provision()` when provisioning an existing droplet (#47).
+* Fixed argument validation order and multi-record `nslookup` handling in `do_configure_https()`.
+* Fixed empty output handling and `...` forwarding in `do_deploy_api()`.
+* Added `plumber` to `Suggests` and improved error message when `example = TRUE` without `plumber` installed (#40).
+* Updated minimum R version to `R (>= 4.1.0)`, removed unused `LazyData` field, and updated GitHub Actions to `r-lib/actions` v2 with `pak` (#22).
+* Updated `do_provision()` to use Ubuntu 24.04 LTS, Posit R binaries, Posit Package Manager binaries, and snap-based `certbot`.
 
 # plumberDeploy 0.2.1
 

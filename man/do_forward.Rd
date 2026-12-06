@@ -12,11 +12,12 @@ was provisioned using \code{\link[=do_provision]{do_provision()}}.}
 
 \item{path}{The path to which root requests should be forwarded}
 
-\item{...}{additional arguments to pass to \code{\link[analogsea:droplet_ssh]{analogsea::droplet_upload()}}}
+\item{...}{additional arguments to pass to \code{\link[analogsea:droplet_upload]{analogsea::droplet_upload()}}}
 }
 \value{
 The DigitalOcean droplet
 }
 \description{
-Forward Root Requests to an API
+\strong{Deprecated:} The \code{plumberDeploy} package is deprecated and no longer
+actively maintained. See \link{plumberDeploy-package} for modern alternatives.
 }

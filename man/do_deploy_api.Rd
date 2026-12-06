@@ -48,13 +48,17 @@ semi-colon-delimited.}
 and \code{overwrite = TRUE}, then \code{do_remove_api} will be run.}
 
 \item{...}{additional arguments to pass to \code{\link[analogsea:droplet_ssh]{analogsea::droplet_ssh()}} or
-\code{\link[analogsea:droplet_ssh]{analogsea::droplet_upload()}}, such as \code{keyfile}.
+\code{\link[analogsea:droplet_upload]{analogsea::droplet_upload()}}, such as \code{keyfile}.
 Cannot contain \code{remote}, \code{local} as named arguments.}
 }
 \value{
 The DigitalOcean droplet, but called for side effects
 }
 \description{
+\strong{Deprecated:} The \code{plumberDeploy} package is deprecated and no longer
+actively maintained. See \link{plumberDeploy-package} for modern alternatives.
+}
+\details{
 Deploys an API from your local machine to make it available on the remote
 plumber server.
 }
